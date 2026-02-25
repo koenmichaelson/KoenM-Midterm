@@ -9,7 +9,19 @@
 
 using namespace std;
 
+// Need to call this to get reference
+class Team;
+
+/*
+
+
+PET CLASS
+
+
+*/
+
 class Pet {
+
 private:
     bool isEmptySlot;
     string name;
@@ -21,450 +33,496 @@ private:
     int sellPrice;
 
 public:
+
     enum specialTrait {
         NONE, ARMOR, SPAWN, SNIPE, BUFF
     };
+
     specialTrait trait;
 
-    Pet() : isEmptySlot(true), name("NULL"), curHP(0), defaultHP(0),
-        curDmg(0), defaultDmg(0), cost(3), sellPrice(1), trait(NONE) {
+    Pet() : isEmptySlot(true), name("NULL"),
+        curHP(0), defaultHP(0),
+        curDmg(0), defaultDmg(0),
+        cost(3), sellPrice(1),
+        trait(NONE) {
     }
 
-    Pet(const Pet& other) : isEmptySlot(other.isEmptySlot), name(other.name),
-        curHP(other.curHP), defaultHP(other.defaultHP), curDmg(other.curDmg),
-        defaultDmg(other.defaultDmg), cost(other.cost), sellPrice(other.sellPrice),
-        trait(other.trait) {
-    }
-
-    Pet(string newName, int hp, int dmg, specialTrait newTrait) :
-        isEmptySlot(false), name(newName), curHP(hp), defaultHP(hp),
-        curDmg(dmg), defaultDmg(dmg), cost(3), sellPrice(1), trait(newTrait) {
+    Pet(string newName, int hp, int dmg, specialTrait newTrait)
+        : isEmptySlot(false), name(newName),
+        curHP(hp), defaultHP(hp),
+        curDmg(dmg), defaultDmg(dmg),
+        cost(3), sellPrice(1),
+        trait(newTrait) {
     }
 
     bool isEmpty() const { return isEmptySlot; }
+    bool isAlive() const { return curHP > 0 && !isEmptySlot; }
+
     int getCurHP() const { return curHP; }
     int getDefaultHP() const { return defaultHP; }
     int getDmg() const { return defaultDmg; }
     int getCost() const { return cost; }
     int getSellPrice() const { return sellPrice; }
     string getName() const { return name; }
-    specialTrait getTrait() const { return trait; }
+
+    string traitToString() const {
+        switch (trait) {
+        case ARMOR: return "ARMOR";
+        case SPAWN: return "SPAWN";
+        case SNIPE: return "SNIPE";
+        case BUFF: return "BUFF";
+        default: return "NONE";
+        }
+    }
 
     void takeDmg(int dmgTaken) {
         curHP -= dmgTaken;
         if (curHP < 0) curHP = 0;
     }
 
-    bool isAlive() const { return curHP > 0 && !isEmptySlot; }
-
     void setSlotEmpty(bool empty) {
-        if (empty) {
-            isEmptySlot = true;
-            name = "NULL";
-            curHP = 0;
-            defaultHP = 0;
-            curDmg = 0;
-            defaultDmg = 0;
-            cost = 3;
-            sellPrice = 1;
-            trait = NONE;
-        }
-        else {
-            isEmptySlot = false;
-        }
+        if (empty) *this = Pet();
+        else isEmptySlot = false;
     }
+
+    void feedPet() {
+        defaultHP += 1;
+        curHP += 1;
+        defaultDmg += 1;
+    }
+
+    // Trait Events
+    void onAttack(Team& enemyTeam);
+    void onDamaged(int& dmg);
+    void onDeath(Team& friendlyTeam);
 };
+
+
+// Team Class -------------------------------------------------------
 
 class Team {
 public:
     Pet Pets[5];
-    bool isPlayer;
-    int battleNumber;
+    int battleNumber = 1;
 
-    Team() : battleNumber(1), isPlayer(false) {}
-
-    Team(const Team& other) : isPlayer(other.isPlayer), battleNumber(other.battleNumber) {
-        for (int i = 0; i < 5; i++) {
-            Pets[i] = other.Pets[i];
-        }
-    }
-
-    bool isSlotEmpty(int slotIndex) const {
-        if (slotIndex < 0 || slotIndex >= 5) return true;
-        return Pets[slotIndex].isEmpty();
+    bool isSlotEmpty(int i) const {
+        if (i < 0 || i >= 5) return true;
+        return Pets[i].isEmpty();
     }
 
     int findEmptySlot() const {
-        for (int index = 0; index < 5; index++) {
-            if (Pets[index].isEmpty()) return index;
-        }
+        for (int i = 0; i < 5; i++)
+            if (Pets[i].isEmpty()) return i;
         return -1;
     }
 
+    void addPet(const Pet& p) {
+        int slot = findEmptySlot();
+        if (slot != -1) {
+            Pets[slot] = p;
+            cout << "Added " << p.getName()
+                << " to slot " << slot << endl;
+        }
+    }
+
     void movePetsForward() {
-        int writeIndex = 0;
-        for (int readIndex = 0; readIndex < 5; readIndex++) {
-            if (Pets[readIndex].isAlive()) {
-                if (writeIndex != readIndex) {
-                    Pets[writeIndex] = Pets[readIndex];
-                }
-                writeIndex++;
+
+        int write = 0;
+
+        for (int read = 0; read < 5; read++) {
+            if (Pets[read].isAlive()) {
+                Pets[write++] = Pets[read];
             }
         }
-        for (int i = writeIndex; i < 5; i++) {
+
+        for (int i = write; i < 5; i++)
             Pets[i].setSlotEmpty(true);
-        }
     }
 
     int countAlivePets() const {
         int count = 0;
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 5; i++)
             if (Pets[i].isAlive()) count++;
-        }
         return count;
     }
 
-    bool hasAlivePets() const { return countAlivePets() > 0; }
+    bool hasAlivePets() const {
+        return countAlivePets() > 0;
+    }
 
     int getFrontlinePetIndex() const {
-        if (!isSlotEmpty(0) && Pets[0].isAlive()) return 0;
+        if (!Pets[0].isEmpty() && Pets[0].isAlive())
+            return 0;
         return -1;
     }
-
-    void addPet(const Pet& petToAdd) {
-        int slot = findEmptySlot();
-        if (slot == -1) {
-            cout << "Could not add pet. No empty slots!" << endl;
-        }
-        else {
-            Pets[slot] = petToAdd;
-            cout << "Pet added to slot " << slot << endl;
-        }
-    }
-
-    void removePet(int index) {
-        if (index >= 0 && index < 5 && !isSlotEmpty(index)) {
-            Pets[index].setSlotEmpty(true);
-            cout << "Pet removed from slot " << index << endl;
-        }
-    }
-
-    void generateRandomTeam(const Pet availablePets[5], int battleNum) {
-        battleNumber = battleNum;
-        for (int i = 0; i < 5; i++) Pets[i].setSlotEmpty(true);
-
-        int numPets = 3;
-        if (battleNum >= 3) numPets = 5;
-        else if (battleNum == 2) numPets = 4;
-
-        for (int i = 0; i < numPets; i++) {
-            int randPet = rand() % 5;
-            Pets[i] = availablePets[randPet];
-        }
-    }
 };
 
-class Shop {
-public:
-    Pet currentShop[3];
-    Pet availablePets[5];
 
-    Shop() {
-        availablePets[0] = Pet("Fish", 2, 3, Pet::NONE);
-        availablePets[1] = Pet("Turtle", 3, 2, Pet::ARMOR);
-        availablePets[2] = Pet("Dolphin", 4, 2, Pet::SNIPE);
-        availablePets[3] = Pet("Ant", 2, 2, Pet::BUFF);
-        availablePets[4] = Pet("Beaver", 3, 2, Pet::NONE);
-        refreshShop();
+// Trait Functions
+
+void Pet::onDamaged(int& dmg) {
+
+    if (trait == ARMOR) {
+        dmg = max(0, dmg - 1);
+        cout << name << " blocks damage with ARMOR!\n";
     }
-
-    void refreshShop() {
-        for (int i = 0; i < 3; i++) {
-            int randomIndex = rand() % 5;
-            currentShop[i] = availablePets[randomIndex];
-        }
-    }
-
-    Pet buyPet(int index) const {
-        if (index >= 0 && index < 3) return currentShop[index];
-        return Pet();
-    }
-
-    const Pet* getAvailablePets() const { return availablePets; }
-};
-
-ostream& operator<<(ostream& os, const Shop& shop) {
-    os << "\n+------------------------------+" << endl;
-    os << "|      PET SHOP OFFER          |" << endl;
-    os << "+------------------------------+" << endl;
-    for (int i = 0; i < 3; i++) {
-        const Pet& pet = shop.currentShop[i];
-        os << "| #" << (i + 1) << ": " << pet.getName() << " ";
-        os << pet.getDefaultHP() << "HP " << pet.getDmg() << "DMG $" << pet.getCost() << endl;
-    }
-    os << "+------------------------------+" << endl;
-    return os;
 }
 
-ostream& operator<<(ostream& os, const Team& team) {
-    os << "\n+------------------------------+" << endl;
-    os << "|         YOUR TEAM            |" << endl;
-    os << "+------------------------------+" << endl;
-    for (int i = 0; i < 5; i++) {
-        if (!team.isSlotEmpty(i)) {
-            const Pet& pet = team.Pets[i];
-            os << "| Slot " << i << ": " << pet.getName() << " ";
-            os << pet.getDefaultHP() << "HP " << pet.getDmg() << "DMG" << endl;
-        }
-        else {
-            os << "| Slot " << i << ": [EMPTY]" << endl;
-        }
-    }
-    os << "+------------------------------+" << endl;
-    return os;
-}
+void Pet::onAttack(Team& enemyTeam) {
 
-void countdownTimer(int seconds, const string& message) {
-    cout << message << endl;
-    for (int i = seconds; i > 0; i--) {
-        cout << "\rATTACK IN: " << setw(2) << i << "s     ";
-        cout.flush();
-        this_thread::sleep_for(chrono::seconds(1));
-    }
-    cout << "\rATTACK!          \n" << flush;
-}
+    if (trait == SNIPE) {
 
-void displayBattlefield(const Team& playerTeamCopy, const Team& aiTeamCopy) {
-    cout << "\nBATTLEFIELD STATUS:" << endl;
-    cout << string(60, '-') << endl;
-    cout << "SLOT | AI TEAM           | VS | PLAYER TEAM      " << endl;
-    cout << string(60, '-') << endl;
+        for (int i = 0; i < 5; i++) {
 
-    for (int row = 0; row < 5; row++) {
-        cout << " " << row << "   | ";
-        if (!aiTeamCopy.isSlotEmpty(row)) {
-            const Pet& pet = aiTeamCopy.Pets[row];
-            
-                cout << pet.getName() << " (" << pet.getDmg() << "/" << pet.getCurHP() << ")";
-            
-            cout << string(15 - pet.getName().length() - 4, ' ');
-        }
-        else {
-            cout << "EMPTY             ";
-        }
-        cout << " | VS | ";
-        if (!playerTeamCopy.isSlotEmpty(row)) {
-            const Pet& pet = playerTeamCopy.Pets[row];
-            
-                cout << pet.getName() << " (" << pet.getDmg() << "/" << pet.getCurHP() << ")";
-        }
-        else {
-            cout << "EMPTY         ";
-        }
-        cout << endl;
-    }
-    cout << string(60, '-') << endl << endl;
-}
+            if (!enemyTeam.isSlotEmpty(i)) {
 
-// FIXED: Proper battle logic with correct pet shifting
-void battlePhase(Team& playerTeamCopy, Team& aiTeamCopy, int& wins, int& losses) {
-    cout << "\n" << string(50, '=') << endl;
-    cout << "     BATTLE " << aiTeamCopy.battleNumber << " STARTED" << endl;
-    cout << string(50, '=') << endl;
+                enemyTeam.Pets[i].takeDmg(1);
 
-    int round = 1;
+                cout << name
+                    << " SNIPES "
+                    << enemyTeam.Pets[i].getName()
+                    << "!\n";
 
-    while (playerTeamCopy.hasAlivePets() && aiTeamCopy.hasAlivePets()) {
-        cout << "\n--- ROUND " << round << " ---" << endl;
-        displayBattlefield(playerTeamCopy, aiTeamCopy);
-
-        int aiFrontIndex = aiTeamCopy.getFrontlinePetIndex();
-        int playerFrontIndex = playerTeamCopy.getFrontlinePetIndex();
-
-        if (aiFrontIndex != -1 && playerFrontIndex != -1) {
-            cout << "FRONT COMBAT: ";
-            cout << aiTeamCopy.Pets[aiFrontIndex].getName() << " vs ";
-            cout << playerTeamCopy.Pets[playerFrontIndex].getName() << endl;
-
-            Pet& aiPet = aiTeamCopy.Pets[aiFrontIndex];
-            Pet& playerPet = playerTeamCopy.Pets[playerFrontIndex];
-
-            int aiDamage = aiPet.getDmg();
-            int playerDamage = playerPet.getDmg();
-
-            countdownTimer(2, "Attacking ");
-
-            // Apply damage
-            aiPet.takeDmg(playerDamage);
-            playerPet.takeDmg(aiDamage);
-
-            cout << aiPet.getName() << ": " << aiPet.getCurHP() << "/" << aiPet.getDefaultHP() << " HP" << endl;
-            cout << playerPet.getName() << ": " << playerPet.getCurHP() << "/" << playerPet.getDefaultHP() << " HP" << endl << endl;
-
-            if (!aiPet.isAlive()) {
-                cout << aiPet.getName() << " has been defeated!" << endl;
-                aiTeamCopy.Pets[0].setSlotEmpty(true);
-                aiTeamCopy.movePetsForward();
-            }
-            if (!playerPet.isAlive()) {
-                cout << playerPet.getName() << " has been defeated!" << endl;
-                playerTeamCopy.Pets[0].setSlotEmpty(true);
-                playerTeamCopy.movePetsForward();
-            }
-        }
-        else {
-            aiTeamCopy.movePetsForward();
-            playerTeamCopy.movePetsForward();
-
-            if (aiTeamCopy.getFrontlinePetIndex() == -1 || playerTeamCopy.getFrontlinePetIndex() == -1) {
-                cout << "Game Over" << endl;
                 break;
             }
         }
+    }
+}
+
+void Pet::onDeath(Team& friendlyTeam) {
+
+    if (trait == SPAWN) {
+
+        int slot = friendlyTeam.findEmptySlot();
+
+        if (slot != -1) {
+
+            friendlyTeam.Pets[slot] =
+                Pet("Token", 1, 1, NONE);
+
+            cout << name << " SPAWNS a Token!\n";
+        }
+    }
+
+    if (trait == BUFF) {
+
+        for (int i = 0; i < 5; i++) {
+
+            if (!friendlyTeam.isSlotEmpty(i)) {
+
+                friendlyTeam.Pets[i].takeDmg(-1);
+
+                cout << name
+                    << " BUFFS "
+                    << friendlyTeam.Pets[i].getName()
+                    << "!\n";
+
+                break;
+            }
+        }
+    }
+}
+
+// SHop Class ------------------------------------------------------
+
+class Shop {
+
+public:
+    Pet shop[3];
+    Pet available[5];
+
+    Shop() {
+
+        available[0] = Pet("Fish", 3, 3, Pet::NONE);
+        available[1] = Pet("Turtle", 3, 2, Pet::ARMOR);
+        available[2] = Pet("Dolphin", 3, 1, Pet::SNIPE);
+        available[3] = Pet("Ant", 2, 2, Pet::BUFF);
+        available[4] = Pet("Spider", 2, 1, Pet::SPAWN);
+
+        refresh();
+    }
+
+    void refresh() {
+        for (int i = 0; i < 3; i++) {
+            shop[i].setSlotEmpty(false);
+            shop[i] = available[rand() % 5];
+        }
+            
+
+    }
+
+    Pet buyPet(int i) const {
+        if (i >= 0 && i < 3) return shop[i];
+        return Pet();
+    }
+};
+
+
+// Operator Overides
+
+ostream& operator<<(ostream& os, const Shop& s) {
+
+    os << "\n--- SHOP ---\n";
+
+    for (int i = 0; i < 3; i++) {
+        if (s.shop[i].isEmpty()) {
+            os << i + 1 << ". " << "EMPTY\n";
+        }
+        else {
+            os << i + 1 << ": "
+                << s.shop[i].getName()
+                << " [" << s.shop[i].traitToString() << "] "
+                << s.shop[i].getDefaultHP() << "HP "
+                << s.shop[i].getDmg() << "DMG\n";
+        }
+        
+    }
+    return os;
+}
+
+ostream& operator<<(ostream& os, const Team& t) {
+
+    os << "\n--- TEAM ---\n";
+
+    for (int i = 0; i < 5; i++) {
+
+        if (!t.isSlotEmpty(i))
+            os << "Slot " << i << ": "
+            << t.Pets[i].getName()
+            << " [" << t.Pets[i].traitToString() << "] "
+            << t.Pets[i].getCurHP() << "HP "
+            << t.Pets[i].getDmg() << "Dmg\n";
+        else
+            os << "Slot " << i << ": EMPTY\n";
+    }
+    return os;
+}
+
+void displayBattlefield(const Team& player,
+    const Team& enemy)
+{
+    cout << "\n";
+    cout << "------------------------------------------------------------\n";
+    cout << "                    BATTLEFIELD STATUS\n";
+    cout << "------------------------------------------------------------\n";
+    cout << " SLOT | AI TEAM                    || PLAYER TEAM\n";
+    cout << "------------------------------------------------------------\n";
+
+    for (int i = 0; i < 5; i++) {
+
+        cout << "  " << i << "   | ";
+
+        // AI SIDE
+        if (!enemy.isSlotEmpty(i)) {
+
+            const Pet& p = enemy.Pets[i];
+
+            cout << setw(8) << left << p.getName()
+                << " "
+                << "("
+                << p.getDmg()
+                << "/"
+                << p.getCurHP()
+                << ")"
+                << " [" << p.traitToString() << "]";
+
+        }
+        else
+            cout << setw(22) << left << "EMPTY";
+
+        cout << " || ";
+
+        // PLAYER SIDE
+        if (!player.isSlotEmpty(i)) {
+
+            const Pet& p = player.Pets[i];
+
+            cout << setw(8) << left << p.getName()
+                << " "
+                << "("
+                << p.getDmg()
+                << "/"
+                << p.getCurHP()
+                << ")"
+                << " [" << p.traitToString() << "]";
+        }
+        else
+            cout << "EMPTY";
+
+        cout << endl;
+    }
+    cout << "------------------------------------------------------------\n\n";
+}
+
+
+// Battle -------------------------------------------------------
+
+void battlePhase(Team player, Team enemy)
+{
+    cout << "\n";
+    cout << "------------------------------------------------------------\n";
+    cout << "                     BATTLE STARTS\n";
+    cout << "------------------------------------------------------------\n";
+
+    int round = 1;
+
+    while (player.hasAlivePets() &&
+        enemy.hasAlivePets())
+    {
+        cout << "\n-------------- ROUND "
+            << round
+            << " --------------\n";
+
+        displayBattlefield(player, enemy);
+
+        int pIndex = player.getFrontlinePetIndex();
+        int eIndex = enemy.getFrontlinePetIndex();
+
+        Pet& playerPet = player.Pets[pIndex];
+        Pet& enemyPet = enemy.Pets[eIndex];
+
+        this_thread::sleep_for(chrono::milliseconds(1000));
+
+        // Pre attack traits
+        enemyPet.onAttack(player);
+        playerPet.onAttack(enemy);
+
+        int playerDamage = playerPet.getDmg();
+        int enemyDamage = enemyPet.getDmg();
+
+        //Armor traits
+        playerPet.onDamaged(enemyDamage);
+        enemyPet.onDamaged(playerDamage);
+
+        cout << "\n>>> ATTACK!\n";
+
+        // Timer
+        this_thread::sleep_for(chrono::milliseconds(600));
+
+        playerPet.takeDmg(enemyDamage);
+        enemyPet.takeDmg(playerDamage);
+
+        // Adjust deaths if any
+        if (!playerPet.isAlive()) {
+            cout << playerPet.getName()
+                << " has fallen!\n";
+
+            playerPet.onDeath(player);
+            player.Pets[0].setSlotEmpty(true);
+            player.movePetsForward();
+        }
+
+        if (!enemyPet.isAlive()) {
+            cout << enemyPet.getName()
+                << " has fallen!\n";
+
+            enemyPet.onDeath(enemy);
+            enemy.Pets[0].setSlotEmpty(true);
+            enemy.movePetsForward();
+        }
+
+        this_thread::sleep_for(chrono::milliseconds(1000));
+
         round++;
     }
 
-    // FIXED: Check FINAL state after all shifting
-    int playerAlive = playerTeamCopy.countAlivePets();
-    int aiAlive = aiTeamCopy.countAlivePets();
+    cout << "\n----------------------------------------------------------\n";
 
-    cout << string(50, '=') << endl;
-    cout << "       BATTLE " << aiTeamCopy.battleNumber << " RESULT" << endl;
-    cout << string(50, '=') << endl;
-    cout << "Player surviving pets: " << playerAlive << endl;
-    cout << "AI surviving pets:     " << aiAlive << endl;
-    cout << string(50, '-') << endl;
+    if (player.hasAlivePets())
+        cout << "PLAYER VICTORY!\n";
+    else
+        cout << "AI WINS THE BATTLE!\n";
 
-    if (playerAlive > 0 && aiAlive == 0) {
-        wins++;
-        cout << "VICTORY ACHIEVED!" << endl;
-        cout << "Total Wins: " << wins << "/5" << endl;
-    }
-    else if (aiAlive > 0 && playerAlive == 0) {
-        losses++;
-        cout << "DEFEAT SUFFERED!" << endl;
-        cout << "Total Losses: " << losses << endl;
-    }
-    else {
-        cout << "BOTH TEAMS ELIMINATED - DRAW" << endl;
-    }
-    cout << string(50, '=') << endl << endl;
-
+    cout << "----------------------------------------------------------\n";
 }
 
-int main() {
-    srand(time(0));
-    Shop petShop;
-    Team playerTeam;
-    playerTeam.isPlayer = true;
-    int gold = 10;
-    int wins = 0;
-    int losses = 0;
-    int battleCount = 0;
-    const int WIN_GOAL = 5;
 
-    cout << "Welcome to Pet Shop Battle!" << endl;
-    cout << "Win 5 battles to claim ultimate victory!" << endl << endl;
+// Main ---------------------------------------------
+
+int main() {
+
+    srand(time(0));
+
+    Shop shop;
+    Team player;
+
+    int gold = 10;
 
     while (true) {
-        if (wins >= WIN_GOAL) {
-            cout << string(50, '*') << endl;
-            cout << "     CONGRATULATIONS CHAMPION!" << endl;
-            cout << "     You have won " << wins << " battles!" << endl;
-            cout << "     Final Record - Wins: " << wins << ", Losses: " << losses << endl;
-            cout << string(50, '*') << endl;
-            break;
-        }
 
-        cout << petShop << endl << playerTeam << endl;
-        cout << "Gold: " << gold << "   Wins: " << wins << "/" << WIN_GOAL
-            << "   Losses: " << losses << "   Battle: " << (battleCount + 1) << endl << endl;
-
-        cout << "1. Buy pet (costs pet price)" << endl;
-        cout << "2. Reroll shop (1 gold)" << endl;
-        cout << "3. Sell Pet (1 gold gain)" << endl;
-        cout << "4. Fight (Battle " << (battleCount + 1) << ")" << endl;
-        cout << "5. Quit" << endl;
-        cout << "Choice: ";
+        cout << shop << player;
+        cout << "\nGold: " << gold << "\n\n";
+        cout << "(1) Buy\n(2) Reroll\n(3) Fight\n(4) Feed Pet\n";
 
         int choice;
         cin >> choice;
 
-
         if (choice == 1) {
-            cout << "Which pet? (1-3): ";
-            int petIndex;
-            cin >> petIndex;
-            petIndex--;
-            if (petIndex >= 0 && petIndex < 3) {
-                Pet boughtPet = petShop.buyPet(petIndex);
-                int petCost = boughtPet.getCost();
-                if (gold >= petCost) {
-                    playerTeam.addPet(boughtPet);
-                    gold -= petCost;
-                    cout << "Bought " << boughtPet.getName() << " for " << petCost << " gold!" << endl;
+
+            int index;
+            cout << "Which Pet would you like to Purchase?\n";
+            cin >> index;
+            index--;
+
+            Pet p = shop.buyPet(index);
+            if (index >= 0 && index < 3) {
+                if (!shop.shop[index].isEmpty()) {
+                    if (gold >= p.getCost()) {
+                        player.addPet(p);
+                        gold -= p.getCost();
+
+                        shop.shop[index].setSlotEmpty(true);
+                    }
                 }
                 else {
-                    cout << "Not enough gold!" << endl;
+                    cout << "Invalid Option\n";
                 }
+                
             }
             else {
-                cout << "Invalid pet number!" << endl;
+                cout << "Invalid Option\n";
             }
+            
         }
-        else if (choice == 2 && gold >= 1) {
-            petShop.refreshShop();
-            gold -= 1;
-            cout << "Shop rerolled! (-1 gold)" << endl;
+        else if (choice == 2) {
+            shop.refresh();
+            gold--;
         }
         else if (choice == 3) {
-            cout << "Which Slot? (0-4): ";
-            int petIndex;
-            cin >> petIndex;
-            cin.ignore();
-            if (petIndex >= 0 && petIndex < 5) {
-                if (playerTeam.isSlotEmpty(petIndex)) {
-                    cout << "No pet found in slot " << petIndex << "!" << endl;
-                }
-                else {
-                    int sellValue = playerTeam.Pets[petIndex].getSellPrice();
-                    playerTeam.removePet(petIndex);
-                    gold += sellValue;
-                    cout << "Sold pet for " << sellValue << " gold!" << endl;
-                }
-            }
-            else {
-                cout << "Invalid slot!" << endl;
-            }
+
+            Team ai;
+
+            for (int i = 0; i < 5; i++)
+                ai.addPet(shop.available[rand() % 5]);
+
+            battlePhase(player, ai);
+
+            gold = 10;
         }
         else if (choice == 4) {
-            int alivePets = playerTeam.countAlivePets();
-            if (alivePets == 0) {
-                cout << "You need at least 1 pet to fight!" << endl;
+
+            int index;
+            cout << "Which Pet would you like to Feed?\n";
+            cin >> index;
+
+            if (player.isSlotEmpty(index) || index < 0 && index > 4) {
+
+                cout << "No Pets in Selected Slot!";
+            }else{
+
+                // it's giving me sqiggle but it works...
+                player.Pets[index].feedPet();
+
+                gold -= 3;
+
+                cout << "Pet Fed";
             }
-            else {
-                battleCount++;
-                Team aiTeam;
-                aiTeam.isPlayer = false;
-                aiTeam.generateRandomTeam(petShop.getAvailablePets(), battleCount);
+            
+            
 
-                Team playerCopy(playerTeam);
-                Team aiCopy(aiTeam);
-                battlePhase(playerCopy, aiCopy, wins, losses);
-
-                gold = 10;
-
-            }
-        }
-        else if (choice == 5) {
-            cout << "Thanks for playing!" << endl;
-            cout << "Final Record - Wins: " << wins << ", Losses: " << losses << endl;
-            break;
         }
         else {
-            cout << "Invalid choice or not enough gold!" << endl;
+            break;
         }
-
     }
-    return 0;
 }
